@@ -147,3 +147,72 @@ def test_string_and_repr(range_data: RangeData) -> None:
 
     assert str(range_data) == expected
     assert repr(range_data) == expected
+
+
+def test_sync_raises_if_position_column_is_missing(
+    range_data: RangeData,
+) -> None:
+    position_column = range_data._range_position_column
+    ranges = range_data.var_ranges.drop(columns=[position_column])
+    ranges = pr.PyRanges(ranges)
+
+    with pytest.raises(ValueError, match="must retain"):
+        range_data.sync_var_from_var_ranges(ranges)
+
+
+def test_sync_raises_if_position_cannot_be_converted_to_integer(
+    range_data: RangeData,
+) -> None:
+    position_column = range_data._range_position_column
+    ranges = range_data.var_ranges
+    positions = list(range(len(ranges)))
+    positions[1] = "not-an-integer"
+    ranges[position_column] = positions
+
+    with pytest.raises(ValueError, match="Range positions must be integers"):
+        range_data.sync_var_from_var_ranges(ranges)
+
+
+def test_sync_raises_if_position_is_fractional(
+    range_data: RangeData,
+) -> None:
+    position_column = range_data._range_position_column
+    ranges = range_data.var_ranges
+    positions = [0.0, 1.5, 2.0, 3.0]
+    ranges[position_column] = positions
+
+    with pytest.raises(ValueError, match="Range positions must be integers"):
+        range_data.sync_var_from_var_ranges(ranges)
+
+
+def test_sync_raises_if_positions_are_not_unique(
+    range_data: RangeData,
+) -> None:
+    position_column = range_data._range_position_column
+    ranges = range_data.var_ranges
+    ranges[position_column] = [0, 0, 2, 3]
+
+    with pytest.raises(ValueError, match="unique variable position"):
+        range_data.sync_var_from_var_ranges(ranges)
+
+
+def test_sync_raises_if_position_is_out_of_bounds(
+    range_data: RangeData,
+) -> None:
+    position_column = range_data._range_position_column
+    ranges = range_data.var_ranges
+    ranges[position_column] = [0, 1, 2, range_data.n_vars]
+
+    with pytest.raises(ValueError, match="outside the current"):
+        range_data.sync_var_from_var_ranges(ranges)
+
+
+def test_constructor_raises_if_var_has_no_range_columns() -> None:
+    var = pd.DataFrame(
+        {"gene_name": ["gene_a", "gene_b", "gene_c", "gene_d"]},
+        index=["id_a", "id_b", "id_c", "id_d"],
+    )
+    source = make_adata(var)
+
+    with pytest.raises(ValueError, match="Input must contain either"):
+        RangeData(source)
