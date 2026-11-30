@@ -11,10 +11,8 @@ class RangeData(AnnData):
     def var_ranges(self) -> pr.PyRanges:
         return self._var_ranges.copy()
 
-    def __init__(
-            self,
-            adata: AnnData
-    ):
+
+    def __init__(self, adata: AnnData) -> None :
         if ANNDATA_COLUMNS.issubset(adata.var.columns):
             var = adata.var.rename(columns=COLUMN_MAPPING)
         elif PYRANGES_COLUMNS.issubset(adata.var.columns):
@@ -52,11 +50,6 @@ class RangeData(AnnData):
         ranges_df.insert(0, position_column, range(len(ranges_df)))
 
         return pr.PyRanges(ranges_df.reset_index(drop=True))
-
-    @property
-    def var_ranges(self) -> pr.PyRanges:
-        # Return a copy, so callers cannot mutate the stored object directly.
-        return self._var_ranges.copy()
 
 
     # TODO this method is AI generated and still needs to be checked
