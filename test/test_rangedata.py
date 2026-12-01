@@ -109,21 +109,36 @@ def test_var_ranges_is_stored_and_aligned(range_data: RangeData) -> None:
     )
 
 
-def test_sync_var_from_var_ranges_updates_var_and_slices_x(
+def test_build_var_ranges(range_data: RangeData) -> None:
+    ranges = range_data._build_var_ranges(range_data.var)
+    position_column = range_data._range_position_column
+
+    assert isinstance(ranges, pr.PyRanges)
+    assert position_column in ranges.columns
+    assert len(ranges) == range_data.n_vars
+
+
+def test_sync_var_from_var_ranges_subsets_variables_and_x(
     range_data: RangeData,
 ) -> None:
     transformed = range_data.var_ranges
-    mask = transformed["_range_position"] == 1
-    transformed.loc[mask, "Start"] = 11
+    position_column = range_data._range_position_column
 
-    updated = range_data.sync_var_from_var_ranges(transformed)
+    # Omit the range corresponding to id_b.
+    transformed = transformed.loc[transformed[position_column] != 1]
 
-    assert updated.var.loc["id_b", "Start"] == 11
-    assert updated.n_vars == range_data.n_vars
-    assert updated.X.shape == (range_data.n_obs, range_data.n_vars)
+    updated = range_data._sync_var_from_var_ranges(transformed)
 
-    # The original object remains unchanged.
-    assert range_data.var.loc["id_b", "Start"] == 10
+    assert updated.var.index.tolist() == ["id_a", "id_c", "id_d"]
+    np.testing.assert_array_equal(
+        updated.X,
+        range_data.X[:, [0, 2, 3]],
+    )
+    np.testing.assert_array_equal(
+        updated.layers["counts"],
+        range_data.layers["counts"][:, [0, 2, 3]],
+    )
+    assert range_data.n_vars == 4  # The source object is unchanged.
 
 
 def test_var_ranges_returns_a_defensive_copy(
@@ -157,7 +172,7 @@ def test_sync_raises_if_position_column_is_missing(
     ranges = pr.PyRanges(ranges)
 
     with pytest.raises(ValueError, match="must retain"):
-        range_data.sync_var_from_var_ranges(ranges)
+        range_data._sync_var_from_var_ranges(ranges)
 
 
 def test_sync_raises_if_position_cannot_be_converted_to_integer(
@@ -170,7 +185,7 @@ def test_sync_raises_if_position_cannot_be_converted_to_integer(
     ranges[position_column] = positions
 
     with pytest.raises(ValueError, match="Range positions must be integers"):
-        range_data.sync_var_from_var_ranges(ranges)
+        range_data._sync_var_from_var_ranges(ranges)
 
 
 def test_sync_raises_if_position_is_fractional(
@@ -182,7 +197,7 @@ def test_sync_raises_if_position_is_fractional(
     ranges[position_column] = positions
 
     with pytest.raises(ValueError, match="Range positions must be integers"):
-        range_data.sync_var_from_var_ranges(ranges)
+        range_data._sync_var_from_var_ranges(ranges)
 
 
 def test_sync_raises_if_positions_are_not_unique(
@@ -193,7 +208,7 @@ def test_sync_raises_if_positions_are_not_unique(
     ranges[position_column] = [0, 0, 2, 3]
 
     with pytest.raises(ValueError, match="unique variable position"):
-        range_data.sync_var_from_var_ranges(ranges)
+        range_data._sync_var_from_var_ranges(ranges)
 
 
 def test_sync_raises_if_position_is_out_of_bounds(
@@ -204,7 +219,7 @@ def test_sync_raises_if_position_is_out_of_bounds(
     ranges[position_column] = [0, 1, 2, range_data.n_vars]
 
     with pytest.raises(ValueError, match="outside the current"):
-        range_data.sync_var_from_var_ranges(ranges)
+        range_data._sync_var_from_var_ranges(ranges)
 
 
 def test_constructor_raises_if_var_has_no_range_columns() -> None:
