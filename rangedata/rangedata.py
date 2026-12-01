@@ -55,7 +55,7 @@ class RangeData(AnnData):
 
         The position column name is chosen to avoid overwriting a column
         already present in var. Its name is stored on self because
-        sync_var_from_var_ranges() needs it later.
+        _sync_var_from_var_ranges() needs it later.
         """
         ranges_df = var.copy()
 
@@ -155,7 +155,7 @@ class RangeData(AnnData):
     # Structure
     # def some_range_operation(self, ...):
     #     transformed_ranges = self._var_ranges.some_pyranges_operation(...)
-    #     return self.sync_var_from_var_ranges(transformed_ranges)
+    #     return self._sync_var_from_var_ranges(transformed_ranges)
 
 
     def __str__(self) -> str:
