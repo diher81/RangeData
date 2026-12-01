@@ -61,6 +61,40 @@ def test_var_ranges_returns_a_defensive_copy(
     assert small_range_data._var_ranges["Start"].iloc[0] == original_start
 
 
+def test_read_h5ad_from_small_file(tmp_path: Path) -> None:
+    source = ad.AnnData(
+        X=np.array([[1, 0], [0, 2]], dtype=np.int32),
+        obs=pd.DataFrame(
+            {"cell_type": ["A", "B"]},
+            index=["cell_a", "cell_b"],
+        ),
+        var=pd.DataFrame(   
+            {
+                "Chromosome": ["chr1", "chr1"],
+                "Start": [0, 10],
+                "End": [5, 15],
+                "name": ["gene_a", "gene_b"],
+            },
+            index=["gene_a", "gene_b"],
+        ),
+    )
+
+    filename = tmp_path / "small.h5ad"
+    source.write_h5ad(filename)
+
+    loaded = read_h5ad(filename)
+
+    assert isinstance(loaded, RangeData)
+    assert loaded.shape == (2, 2)
+    np.testing.assert_array_equal(loaded.X, source.X)
+    assert loaded.obs["cell_type"].tolist() == ["A", "B"]
+    assert loaded.var["Start"].tolist() == [0, 10]
+
+    ranges = loaded.var_ranges
+    assert isinstance(ranges, pr.PyRanges)
+    assert ranges["Start"].tolist() == [0, 10]
+
+
 @pytest.mark.integration
 def test_dimensions(large_range_data: RangeData) -> None:
     assert large_range_data.n_obs == EXPECTED_N_OBS
