@@ -1,7 +1,6 @@
+import numpy as np
 import pandas as pd
 import pyranges1 as pr
-import numpy as np
-
 from anndata import AnnData
 
 from .constants import ANNDATA_COLUMNS, PYRANGES_COLUMNS, COLUMN_MAPPING

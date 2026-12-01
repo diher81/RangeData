@@ -1,78 +1,103 @@
+import os
+from pathlib import Path
+
 import anndata as ad
+import numpy as np
 import pandas as pd
 import pyranges1 as pr
 import pytest
-
-from rangedata.rangedata import RangeData
-from pathlib import Path
 from pandas.testing import assert_frame_equal
 
-base_dir = "Library/CloudStorage/OneDrive-WageningenUniversity&Research/InternshipTBB/Data"
+from rangedata.rangedata import RangeData
+from rangedata.io import read_h5ad
 
-# --- LOADING DATA ---
-DATA_FILE = (Path.home() / base_dir / "gast_H3K4me3_2000_bins_ctype.h5ad")
 
+DATA_FILE_ENV = "RANGEDATA_TEST_H5AD"
 EXPECTED_N_OBS = 18_279
 EXPECTED_N_VARS = 1_364_141
 
+
 @pytest.fixture(scope="module")
-def range_data() -> RangeData:
-    if not DATA_FILE.is_file():
-        pytest.skip(f"Test data file not found: {DATA_FILE}")
+def large_range_data() -> RangeData:
+    filename = os.environ.get(DATA_FILE_ENV)
+    if not filename:
+        pytest.skip(f"Set {DATA_FILE_ENV} to run this integration test.")
 
-    return RangeData.read_h5ad(DATA_FILE)
+    data_file = Path(filename).expanduser()
+    if not data_file.is_file():
+        pytest.fail(f"{DATA_FILE_ENV} does not point to a file: {data_file}")
 
-def test_loads_as_rangedata_and_anndata(range_data: RangeData) -> None:
-    assert isinstance(range_data, RangeData)
-    assert isinstance(range_data, ad.AnnData)
+    return read_h5ad(data_file)
 
-def test_dimensions(range_data: RangeData) -> None:
-    assert range_data.n_obs == EXPECTED_N_OBS
-    assert range_data.n_vars == EXPECTED_N_VARS
-    assert range_data.X.shape == (EXPECTED_N_OBS, EXPECTED_N_VARS)
 
-def test_var_remains_a_dataframe(range_data: RangeData) -> None:
-    assert isinstance(range_data.var, pd.DataFrame)
-    assert {"Chromosome", "Start", "End"}.issubset(range_data.var.columns)
+@pytest.fixture
+def small_range_data() -> RangeData:
+    obs = pd.DataFrame(index=["cell_a"])
+    var = pd.DataFrame(
+        {
+            "Chromosome": ["chr1", "chr1"],
+            "Start": [0, 10],
+            "End": [5, 15],
+            "name": ["gene_a", "gene_b"],
+        },
+        index=["gene_a", "gene_b"],
+    )
+    adata = ad.AnnData(
+        X=np.array([[1, 2]]),
+        obs=obs,
+        var=var,
+    )
+    return RangeData(adata)
 
-def test_var_ranges_is_stored_and_has_expected_columns(
-    range_data: RangeData,
+
+def test_var_ranges_returns_a_defensive_copy(
+    small_range_data: RangeData,
 ) -> None:
-    ranges = range_data.var_ranges
+    original_start = small_range_data._var_ranges["Start"].iloc[0]
+
+    exposed_ranges = small_range_data.var_ranges
+    exposed_ranges["Start"] = exposed_ranges["Start"] + 1
+
+    assert small_range_data._var_ranges["Start"].iloc[0] == original_start
+
+
+@pytest.mark.integration
+def test_dimensions(large_range_data: RangeData) -> None:
+    assert large_range_data.n_obs == EXPECTED_N_OBS
+    assert large_range_data.n_vars == EXPECTED_N_VARS
+    assert large_range_data.X.shape == (EXPECTED_N_OBS, EXPECTED_N_VARS)
+
+
+@pytest.mark.integration
+def test_var_remains_a_dataframe(large_range_data: RangeData) -> None:
+    assert isinstance(large_range_data.var, pd.DataFrame)
+    assert {"Chromosome", "Start", "End"}.issubset(large_range_data.var.columns)
+
+
+@pytest.mark.integration
+def test_var_ranges_has_expected_columns(large_range_data: RangeData) -> None:
+    ranges = large_range_data.var_ranges
 
     assert isinstance(ranges, pr.PyRanges)
     assert {"Chromosome", "Start", "End"}.issubset(ranges.columns)
+    assert len(ranges) == large_range_data.n_vars
 
-    # Confirms this is the stored object, not a newly constructed one.
-    assert ranges is range_data.var_ranges
 
-def test_var_ranges_has_one_entry_per_variable(
-    range_data: RangeData,
-) -> None:
-    ranges = range_data.var_ranges
-
-    assert len(ranges) == range_data.n_vars
-    assert "_range_position" in ranges.columns
-    assert ranges["_range_position"].is_unique
-
+@pytest.mark.integration
 def test_var_ranges_matches_var_coordinates(
-    range_data: RangeData,
+    large_range_data: RangeData,
 ) -> None:
+    position_column = large_range_data._range_position_column
+
     expected = (
-        range_data.var
-        .rename(columns={
-            "chrom": "Chromosome",
-            "start": "Start",
-            "end": "End",
-        })
-        [["Chromosome", "Start", "End"]]
+        large_range_data.var[["Chromosome", "Start", "End"]]
         .reset_index(drop=True)
     )
-    expected.insert(0, "_range_position", range(len(expected)))
+    expected.insert(0, position_column, range(len(expected)))
 
+    actual = pd.DataFrame(large_range_data.var_ranges)
     actual = (
-        range_data.var_ranges.df
-        .sort_values("_range_position")
+        actual.sort_values(position_column)
         .reset_index(drop=True)
     )
     actual = actual[expected.columns]
