@@ -1,16 +1,20 @@
 [project]
 name = "rangedata"
 version = "0.1.0"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
     "anndata>=0.12.19",
     "coverage>=7.18.0",
     "numpy>=2.4.6",
     "pandas>=2.3.3",
-    "pyranges1>=0.1.1",
+    "pyranges1>=1.5.1",
     "pytest>=9.2.0",
     "scanpy>=1.11.5",
 ]
+
+[project.optional-dependencies]
+test = ["pytest>=9.2.0"]
+
 [tool.pytest.ini_options]
 markers = [
     "integration: tests requiring the optional large H5AD dataset",
