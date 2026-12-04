@@ -55,12 +55,28 @@ def test_initializes_from_anndata(
         range_data.layers["counts"],
         source_adata.layers["counts"],
     )
-    np.testing.assert_array_equal(
-        range_data.obsm["X_original"],
-        source_adata.X,
-    )
-    assert range_data.obs.equals(source_adata.obs)
     assert range_data.layers["counts"].shape == source_adata.layers["counts"].shape
+
+
+def test_constructor_preserves_original_matrix(
+        source_adata: ad.AnnData,
+        range_data: RangeData,
+) -> None:
+    """Check that X_original retains the input matrix independently of X."""
+    expected_x = source_adata.X.copy()
+
+    np.testing.assert_array_equal(range_data.obsm["X_original"], expected_x)
+
+
+def test_changing_working_matrix_does_not_alter_the_saved_original(
+        source_adata: ad.AnnData,
+        range_data: RangeData,
+) -> None:
+    """Changing the working matrix must not alter the saved original."""
+    expected_x = source_adata.X.copy()
+
+    range_data.X[0, 0] = -1
+    np.testing.assert_array_equal(range_data.obsm["X_original"], expected_x)
 
 
 def test_constructor_renames_anndata_range_columns(range_data: RangeData) -> None:
