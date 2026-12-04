@@ -65,11 +65,20 @@ class RangeData(AnnData):
             raw=adata.raw,
         )
 
-    def __determine_var_with_pyranges_names(self, adata: AnnData) -> DataFrame:
-        if ANNDATA_COLUMNS.issubset(adata.var.columns):
-            var = adata.var.rename(columns=COLUMN_MAPPING)
-        elif PYRANGES_COLUMNS.issubset(adata.var.columns):
-            var = adata.var.copy()
+
+    @staticmethod
+    def __determine_var_with_pyranges_names(adata: AnnData) -> DataFrame:
+        source_var = adata.var
+
+        if not isinstance(source_var, DataFrame):
+            raise TypeError(
+                "RangeData requires adata.var to be a pandas DataFrame; "
+                f"got {type(source_var).__name__}."
+            )
+        if ANNDATA_COLUMNS.issubset(source_var.columns):
+            var = source_var.rename(columns=COLUMN_MAPPING)
+        elif PYRANGES_COLUMNS.issubset(source_var.columns):
+            var = source_var.copy()
         else:
             raise ValueError(
                 f"Input must contain either {ANNDATA_COLUMNS} "
