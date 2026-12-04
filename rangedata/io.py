@@ -13,5 +13,5 @@ def read_h5ad(filename: str | Path) -> RangeData:
 
 def read_bed(filename: str | Path) -> pr.PyRanges:
     """Read a BED file and return its intervals as PyRanges."""
-    return pr.read_bed(filename)
+    return pr.read_bed(Path(filename))
 
