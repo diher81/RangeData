@@ -6,11 +6,6 @@ from .constants import ANNDATA_COLUMNS, PYRANGES_COLUMNS, COLUMN_MAPPING
 
 class RangeData(AnnData):
 
-    @property
-    def var_ranges(self) -> pr.PyRanges:
-        return self._var_ranges.copy()
-
-
     def __init__(self, adata: AnnData) -> None :
         """Create a RangeData object from an AnnData object.
 
@@ -24,6 +19,9 @@ class RangeData(AnnData):
         var = self.__determine_var_with_pyranges_names(adata)
         self.__initialize_superclass(adata, var)
         self.__preserve_original_matrix(adata)
+
+        # Named BED tracks loaded into this object are stored here.
+        self.features: dict[str, pr.PyRanges] = {}
 
 
     # TODO Create range methods
