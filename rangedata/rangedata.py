@@ -11,7 +11,8 @@ class RangeData(AnnData):
 
             The input .var must contain either the standard AnnData range columns
             or the PyRanges range columns. The standard AnnData names are renamed
-            to the PyRanges names for use inside RangeData.
+            to the PyRanges names for use inside RangeData. Original matrix is
+            saved in obsm.
 
             Raises:
                 ValueError: If .var contains neither set of required range columns.
@@ -21,6 +22,7 @@ class RangeData(AnnData):
         self.__preserve_original_matrix(adata)
 
         # Named BED tracks loaded into this object are stored here.
+        # [comment to be deleted] For example, use it like this: range_data.features["peaks"] = read_bed("peaks.bed")
         self.features: dict[str, pr.PyRanges] = {}
 
 
@@ -32,13 +34,32 @@ class RangeData(AnnData):
 
 
     def __str__(self) -> str:
-        """Return a concise, human-readable summary of this RangeData object."""
-        return (
+        """Return a concise summary of this RangeData object."""
+        if "X_original" in self.obsm:
+            original_shape = " × ".join(
+                f"{size:,}" for size in self.obsm["X_original"].shape
+            )
+        else:
+            original_shape = "not stored"
+
+        lines = [
             f"rangedata object with n_obs × n_vars = "
-            f"{self.n_obs} × {self.n_vars}\n"
-            f"    obs: {list(self.obs.columns)}\n"
-            f"    var: {list(self.var.columns)}\n"
-        )
+            f"{self.n_obs:,} × {self.n_vars:,}",
+            f"    obs: {list(self.obs.columns)}",
+            f"    var: {list(self.var.columns)}",
+            f"    X_original: {original_shape}",
+            f"    BED tracks:",
+        ]
+
+        if self.features:
+            lines.extend(
+                f"        {name!r}: {len(ranges):,} intervals"
+                for name, ranges in self.features.items()
+            )
+        else:
+            lines.append("        (none)")
+
+        return "\n".join(lines)
 
 
     def __repr__(self) -> str:

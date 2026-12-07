@@ -131,6 +131,9 @@ def test_string_and_repr(range_data: RangeData) -> None:
         "rangedata object with n_obs × n_vars = 3 × 4\n"
         "    obs: ['cell_type']\n"
         "    var: ['Chromosome', 'Start', 'End', 'name']\n"
+        "    X_original: 3 × 4\n"
+        "    BED tracks:\n"
+        "        (none)"
     )
 
     assert str(range_data) == expected
