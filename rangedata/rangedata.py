@@ -1,8 +1,11 @@
+from pathlib import Path
+
 import pyranges1 as pr
 from anndata import AnnData
 from pandas import DataFrame
 
 from .constants import ANNDATA_COLUMNS, PYRANGES_COLUMNS, COLUMN_MAPPING
+
 
 class RangeData(AnnData):
 
@@ -98,11 +101,18 @@ class RangeData(AnnData):
             )
         if ANNDATA_COLUMNS.issubset(source_var.columns):
             var = source_var.rename(columns=COLUMN_MAPPING)
-        elif PYRANGES_COLUMNS.issubset(source_var.columns):
-            var = source_var.copy()
-        else:
-            raise ValueError(
-                f"Input must contain either {ANNDATA_COLUMNS} "
-                f"or {PYRANGES_COLUMNS}."
-            )
-        return var
+
+        return pr.PyRanges(var)
+
+
+    def load_bed(self, filename: str, key_added: str) -> None:
+        """Load a BED file and store its intervals as a named feature track.
+
+            Args:
+                filename: Path to the BED file.
+                key_added: Name to use for the track in ``self.features``.
+
+            Note:
+                If ``key_added`` already exists, its current track is replaced.
+            """
+        self.features[key_added] = pr.read_bed(Path(filename))
