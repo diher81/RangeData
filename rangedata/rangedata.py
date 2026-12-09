@@ -20,8 +20,9 @@ class RangeData(AnnData):
             Raises:
                 ValueError: If .var contains neither set of required range columns.
             """
-        var = self.__determine_var_with_pyranges_names(adata)
-        self.__initialize_superclass(adata, var)
+        var_ranges = self.__convert_var_to_pyranges(adata)
+        self.__initialize_superclass(adata, var_ranges)
+        self._var_ranges = var_ranges
         self.__preserve_original_matrix(adata)
 
         # Named BED tracks loaded into this object are stored here.
@@ -104,15 +105,20 @@ class RangeData(AnnData):
 
 
     @staticmethod
-    def __determine_var_with_pyranges_names(adata: AnnData) -> DataFrame:
+    def __convert_var_to_pyranges(adata: AnnData) -> DataFrame:
         source_var = adata.var
 
         if not isinstance(source_var, DataFrame):
-            raise TypeError(
-                "RangeData requires adata.var to be a pandas DataFrame; "
-                f"got {type(source_var).__name__}."
-            )
-        if ANNDATA_COLUMNS.issubset(source_var.columns):
-            var = source_var.rename(columns=COLUMN_MAPPING)
+            raise TypeError("RangeData requires adata.var to be a pandas DataFrame.")
 
-        return pr.PyRanges(var)
+        if ANNDATA_COLUMNS.issubset(source_var.columns):
+            var_df = source_var.rename(columns=COLUMN_MAPPING)
+        elif PYRANGES_COLUMNS.issubset(source_var.columns):
+            var_df = source_var.copy()
+        else:
+            raise ValueError(
+                f"Input must contain either {ANNDATA_COLUMNS} "
+                f"or {PYRANGES_COLUMNS}."
+            )
+
+        return  pr.PyRanges(var_df)
