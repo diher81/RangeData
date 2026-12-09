@@ -20,9 +20,9 @@ class RangeData(AnnData):
             Raises:
                 ValueError: If .var contains neither set of required range columns.
             """
-        var_ranges = self.__convert_var_to_pyranges(adata)
-        self.__initialize_superclass(adata, var_ranges)
-        self._var_ranges = var_ranges
+        var_df = self.__determine_var_with_pyranges_names(adata)
+        self.__initialize_superclass(adata, var_df)
+        self._var_ranges = pr.PyRanges(var_df)
         self.__preserve_original_matrix(adata)
 
         # Named BED tracks loaded into this object are stored here.
@@ -37,7 +37,7 @@ class RangeData(AnnData):
     #     return self._sync_var_from_var_ranges(transformed_ranges)
 
 
-    def load_bed(self, filename: Path, key_added: str) -> None:
+    def load_bed(self, filename: str | Path, key_added: str) -> None:
         """Load a BED file and store its intervals as a named feature track.
 
             Args:
@@ -84,12 +84,12 @@ class RangeData(AnnData):
         return self.__str__()
 
 
-    def __preserve_original_matrix(self, adata: AnnData):
+    def __preserve_original_matrix(self, adata: AnnData) -> None:
         if "X_original" not in self.obsm:
             self.obsm["X_original"] = adata.X.copy()
 
 
-    def __initialize_superclass(self, adata: AnnData, var: DataFrame):
+    def __initialize_superclass(self, adata: AnnData, var: DataFrame) -> None:
         super().__init__(
             X=adata.X,
             obs=adata.obs,
@@ -105,20 +105,23 @@ class RangeData(AnnData):
 
 
     @staticmethod
-    def __convert_var_to_pyranges(adata: AnnData) -> DataFrame:
+    def __determine_var_with_pyranges_names(adata: AnnData) -> DataFrame:
         source_var = adata.var
 
         if not isinstance(source_var, DataFrame):
-            raise TypeError("RangeData requires adata.var to be a pandas DataFrame.")
+            raise TypeError(
+                "RangeData requires adata.var to be a pandas DataFrame; "
+                f"got {type(source_var).__name__}."
+            )
 
         if ANNDATA_COLUMNS.issubset(source_var.columns):
-            var_df = source_var.rename(columns=COLUMN_MAPPING)
+            var = source_var.rename(columns=COLUMN_MAPPING)
         elif PYRANGES_COLUMNS.issubset(source_var.columns):
-            var_df = source_var.copy()
+            var = source_var.copy()
         else:
             raise ValueError(
                 f"Input must contain either {ANNDATA_COLUMNS} "
                 f"or {PYRANGES_COLUMNS}."
             )
 
-        return  pr.PyRanges(var_df)
+        return var
