@@ -4,11 +4,10 @@ from pathlib import Path
 import anndata as ad
 import numpy as np
 import pandas as pd
-import pyranges1 as pr
 import pytest
 
 from rangedata.rangedata import RangeData
-from rangedata.io import read_h5ad, read_bed
+from rangedata.io import read_h5ad
 
 
 DATA_FILE_ENV = "RANGEDATA_TEST_H5AD"
@@ -87,22 +86,6 @@ def test_read_h5ad_from_small_file(tmp_path: Path) -> None:
     assert loaded.var["Chromosome"].tolist() == ["chr1", "chr1"]
     assert loaded.var["Start"].tolist() == [0, 10]
     assert loaded.var["End"].tolist() == [5, 15]
-
-
-def test_read_bed_from_small_file(tmp_path: Path) -> None:
-    """Read a BED3 file and check the returned PyRanges intervals."""
-    filename = tmp_path / "small.bed"
-    filename.write_text(
-        "chr1\t0\t5\nchr2\t10\t15\n",
-        encoding="utf-8",
-    )
-
-    ranges = read_bed(filename)
-
-    assert isinstance(ranges, pr.PyRanges)
-    assert ranges["Chromosome"].tolist() == ["chr1", "chr2"]
-    assert ranges["Start"].tolist() == [0, 10]
-    assert ranges["End"].tolist() == [5, 15]
 
 
 

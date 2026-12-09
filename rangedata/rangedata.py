@@ -36,6 +36,19 @@ class RangeData(AnnData):
     #     return self._sync_var_from_var_ranges(transformed_ranges)
 
 
+    def load_bed(self, filename: Path, key_added: str) -> None:
+        """Load a BED file and store its intervals as a named feature track.
+
+            Args:
+                filename: Path to the BED file.
+                key_added: Name to use for the track in ``self.features``.
+
+            Note:
+                If ``key_added`` already exists, its current track is replaced.
+            """
+        self.features[key_added] = pr.read_bed(Path(filename))
+
+
     def __str__(self) -> str:
         """Return a concise summary of this RangeData object."""
         if "X_original" in self.obsm:
@@ -103,16 +116,3 @@ class RangeData(AnnData):
             var = source_var.rename(columns=COLUMN_MAPPING)
 
         return pr.PyRanges(var)
-
-
-    def load_bed(self, filename: str, key_added: str) -> None:
-        """Load a BED file and store its intervals as a named feature track.
-
-            Args:
-                filename: Path to the BED file.
-                key_added: Name to use for the track in ``self.features``.
-
-            Note:
-                If ``key_added`` already exists, its current track is replaced.
-            """
-        self.features[key_added] = pr.read_bed(Path(filename))

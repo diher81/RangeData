@@ -1,6 +1,9 @@
+from pathlib import Path
+
 import anndata as ad
 import numpy as np
 import pandas as pd
+import pyranges1 as pr
 import pytest
 
 from rangedata import RangeData
@@ -150,3 +153,20 @@ def test_constructor_raises_if_var_has_no_range_columns() -> None:
 
     with pytest.raises(ValueError, match="Input must contain either"):
         RangeData(source)
+
+
+def test_read_bed_from_small_file(tmp_path: Path, range_data) -> None:
+    """Read a BED3 file and check the returned PyRanges intervals."""
+    key_added = "peaks"
+    filename = tmp_path / "small.bed"
+    filename.write_text(
+        "chr1\t0\t5\nchr2\t10\t15\n",
+        encoding="utf-8",
+    )
+
+    range_data.load_bed(filename, key_added)
+
+    assert isinstance(range_data.features[key_added], pr.PyRanges)
+    assert range_data.features[key_added]["Chromosome"].tolist() == ["chr1", "chr2"]
+    assert range_data.features[key_added]["Start"].tolist() == [0, 10]
+    assert range_data.features[key_added]["End"].tolist() == [5, 15]
