@@ -8,25 +8,29 @@ from .constants import ANNDATA_COLUMNS, PYRANGES_COLUMNS, COLUMN_MAPPING
 
 
 class RangeData(AnnData):
+    """AnnData subclass with genomic interval-aware variables.
+
+        Variable coordinates are normalized to PyRanges column names and represented
+        internally as ``_var_ranges``. The original matrix is retained in
+        ``obsm["X_original"]``, and named BED tracks are stored in ``features``.
+        """
 
     def __init__(self, adata: AnnData) -> None :
-        """Create a RangeData object from an AnnData object.
+        """Initialize a RangeData object from an AnnData object.
 
-            The input .var must contain either the standard AnnData range columns
-            or the PyRanges range columns. The standard AnnData names are renamed
-            to the PyRanges names for use inside RangeData. Original matrix is
-            saved in obsm.
+                Args:
+                    adata: Source object whose ``.var`` contains either the standard
+                        AnnData range columns or the PyRanges range columns.
 
-            Raises:
-                ValueError: If .var contains neither set of required range columns.
-            """
+                Raises:
+                    TypeError: If ``adata.var`` is not a pandas DataFrame.
+                    ValueError: If ``adata.var`` contains neither supported set of
+                        range columns.
+                """
         var_df = self.__determine_var_with_pyranges_names(adata)
         self.__initialize_superclass(adata, var_df)
         self._var_ranges = pr.PyRanges(var_df)
         self.__preserve_original_matrix(adata)
-
-        # Named BED tracks loaded into this object are stored here.
-        # [comment to be deleted] For example, use it like this: range_data.features["peaks"] = read_bed("peaks.bed")
         self.features: dict[str, pr.PyRanges] = {}
 
 
