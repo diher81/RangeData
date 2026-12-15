@@ -110,6 +110,8 @@ class RangeData(AnnData):
 
     @staticmethod
     def __determine_var_with_pyranges_names(adata: AnnData) -> DataFrame:
+        """In order to work with one consistent set of column names, this method
+        validates and normalizes adata.var’s range-column names."""
         source_var = adata.var
 
         if not isinstance(source_var, DataFrame):
