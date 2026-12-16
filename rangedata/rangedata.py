@@ -11,7 +11,7 @@ class RangeData(AnnData):
     """AnnData subclass with genomic interval-aware variables.
 
         Variable coordinates are normalized to PyRanges column names and represented
-        internally as ``_var_ranges``. The original matrix is retained in
+        internally as ``_ranges``. The original matrix is retained in
         ``obsm["X_original"]``, and named BED tracks are stored in ``features``.
         """
 
@@ -29,7 +29,7 @@ class RangeData(AnnData):
                 """
         var_df = self.__determine_var_with_pyranges_names(adata)
         self.__initialize_superclass(adata, var_df)
-        self._var_ranges = pr.PyRanges(var_df)
+        self._ranges = pr.PyRanges(var_df)
         self.__preserve_original_matrix(adata)
         self.features: dict[str, pr.PyRanges] = {}
 
@@ -68,6 +68,7 @@ class RangeData(AnnData):
             f"{self.n_obs:,} × {self.n_vars:,}",
             f"    obs: {list(self.obs.columns)}",
             f"    var: {list(self.var.columns)}",
+            f"    ranges: {list(self._ranges.columns)}",
             f"    X_original: {original_shape}",
             f"    BED tracks:",
         ]
