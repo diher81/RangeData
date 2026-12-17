@@ -12,6 +12,8 @@ dependencies = [
     "pyranges1>=1.5.1",
     "pytest>=9.2.0",
     "scanpy>=1.11.5",
+    "scipy>=1.18.1",
+    "scipy-stubs~=1.18.1",
 ]
 
 [project.optional-dependencies]
