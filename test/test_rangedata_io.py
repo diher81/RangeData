@@ -19,6 +19,10 @@ EXPECTED_N_VARS = 1_364_141
 def large_range_data() -> RangeData:
     """Load the optional large H5AD file used by integration tests.
 
+    Run with
+        RANGEDATA_TEST_H5AD="$HOME/path/to/file/gast_H3K4me3_2000_bins_ctype.h5ad" \
+        uv run python -m pytest -m integration
+
     The integration tests are skipped if the dataset path is not configured.
     If a path is configured but the file is missing, fail to catch a bad path.
     """
@@ -107,4 +111,9 @@ def test_var_is_dataframe_with_range_columns(
     assert isinstance(var, pd.DataFrame)
     assert {"Chromosome", "Start", "End"}.issubset(var.columns)
 
+
+
+def test_Raimundo() -> None:
+    # Load file
+    adata = sc.read_h5ad("/Users/diher/Library/CloudStorage/OneDrive-WageningenUniversity&Research/InternshipTBB/Data/mouse-tchic-gene-level.filter.h5ad")
 
