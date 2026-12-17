@@ -5,6 +5,8 @@ import numpy as np
 import pandas as pd
 import pyranges1 as pr
 import pytest
+from scipy import sparse
+from typing import Any, cast
 
 from rangedata import RangeData
 
@@ -40,6 +42,35 @@ def source_adata() -> ad.AnnData:
 @pytest.fixture
 def range_data(source_adata: ad.AnnData) -> RangeData:
     return RangeData(source_adata)
+
+
+def to_dense(matrix) -> np.ndarray:
+    if sparse.issparse(matrix):
+        return np.asarray(cast(Any, matrix).toarray())
+    return np.asarray(matrix)
+
+
+def intervals(frame: pd.DataFrame) -> set[tuple[str, int, int]]:
+    return {
+        (chrom, int(start), int(end))
+        for chrom, start, end in frame[["Chromosome", "Start", "End"]].itertuples(
+            index=False, name=None
+        )
+    }
+
+
+def tile_columns(rangedata: RangeData) -> dict[tuple[str, int, int], int]:
+    columns: dict[tuple[str, int, int], int] = {}
+    rows = rangedata.var[["Chromosome", "Start", "End"]].itertuples(index=False)
+
+    for i, row in enumerate(rows):
+        chromosome = row.Chromosome
+        if not isinstance(chromosome, str):
+            raise TypeError(f"Expected chromosome label to be a string; got {type(chromosome).__name__}.")
+
+        columns[(chromosome, int(cast(Any, row.Start)), int(cast(Any, row.End)))] = i
+
+    return columns
 
 
 def test_initializes_from_anndata(
@@ -134,7 +165,7 @@ def test_string_and_repr(range_data: RangeData) -> None:
         "rangedata object with n_obs × n_vars = 3 × 4\n"
         "    obs: ['cell_type']\n"
         "    var: ['Chromosome', 'Start', 'End', 'name']\n"
-        "    ranges: ['Chromosome', 'Start', 'End', 'name']\n"
+        "    ranges: ['Chromosome', 'Start', 'End']\n"
         "    X_original: 3 × 4\n"
         "    BED tracks:\n"
         "        (none)"
@@ -171,3 +202,124 @@ def test_read_bed_from_small_file(tmp_path: Path, range_data) -> None:
     assert range_data.features[key_added]["Chromosome"].tolist() == ["chr1", "chr2"]
     assert range_data.features[key_added]["Start"].tolist() == [0, 10]
     assert range_data.features[key_added]["End"].tolist() == [5, 15]
+
+
+def test_tile_genome_sums_X_and_layer_and_updates_var_and_ranges(range_data):
+    original_X = to_dense(range_data.X).copy()
+    original_var = cast(pd.DataFrame, range_data.var).copy()
+
+    # Reverse chromosome order to test that matrix columns follow target .var rows.
+    tiled = range_data.tile_genome(
+        chrom_sizes={"chr2": 40, "chr1": 20},
+        tile_size=20,
+    )
+
+    expected_intervals = {
+        ("chr1", 0, 20),
+        ("chr2", 0, 20),
+        ("chr2", 20, 40),
+    }
+    assert intervals(cast(pd.DataFrame, tiled.var)) == expected_intervals
+    assert intervals(pd.DataFrame(tiled._ranges)) == expected_intervals
+    assert tiled.shape == (3, 3)
+
+    expected = {
+        ("chr1", 0, 20): np.array([1, 9, 17]),
+        ("chr2", 0, 20): np.array([0, 0, 0]),
+        ("chr2", 20, 40): np.array([5, 13, 21]),
+    }
+    columns = tile_columns(tiled)
+    X_tiled = to_dense(tiled.X)
+    counts_tiled = to_dense(tiled.layers["counts"])
+    for interval, values in expected.items():
+        np.testing.assert_array_equal(X_tiled[:, columns[interval]], values)
+        np.testing.assert_array_equal(counts_tiled[:, columns[interval]], values)
+
+    # The method returns a new object and leaves the input unchanged.
+    np.testing.assert_array_equal(to_dense(range_data.X), original_X)
+    pd.testing.assert_frame_equal(
+        cast(pd.DataFrame, range_data.var),
+        original_var,
+    )
+    assert "name" not in tiled.var.columns
+
+
+def test_tile_genome_preserves_original_matrix_and_obs(range_data, source_adata):
+    tiled = range_data.tile_genome(
+        chrom_sizes={"chr1": 20, "chr2": 40},
+        tile_size=20,
+    )
+    pd.testing.assert_frame_equal(
+        cast(pd.DataFrame, tiled.obs),
+        cast(pd.DataFrame, source_adata.obs),
+    )
+    np.testing.assert_array_equal(
+        to_dense(tiled.obsm["X_original"]), source_adata.X
+    )
+    assert tiled.uns["rangedata_tiling"]["tile_size"] == 20
+    assert tiled.uns["rangedata_tiling"]["n_source_bins"] == 4
+    assert tiled.uns["rangedata_tiling"]["n_target_bins"] == 3
+
+
+def test_tile_genome_supports_sparse_X_and_layers(source_adata):
+    source_adata.X = sparse.csr_matrix(source_adata.X)
+    source_adata.layers["counts"] = sparse.csr_matrix(
+        source_adata.layers["counts"]
+    )
+    rangedata = RangeData(source_adata)
+    tiled = rangedata.tile_genome(
+        chrom_sizes={"chr1": 20, "chr2": 40},
+        tile_size=20,
+    )
+    assert sparse.issparse(tiled.X)
+    assert sparse.issparse(tiled.layers["counts"])
+    np.testing.assert_array_equal(to_dense(tiled.X), to_dense(tiled.layers["counts"]))
+
+
+def test_tile_genome_rejects_invalid_tile_sizes(range_data):
+    with pytest.raises(ValueError, match="greater than zero"):
+        range_data.tile_genome({"chr1": 20, "chr2": 40}, tile_size=0)
+    with pytest.raises(TypeError, match="must be an integer"):
+        range_data.tile_genome(
+            {"chr1": 20, "chr2": 40},
+            tile_size=cast(Any, 20.0),
+        )
+
+
+def test_tile_genome_rejects_tiles_smaller_than_source_bins(range_data):
+    with pytest.raises(ValueError, match="not wholly contained"):
+        range_data.tile_genome({"chr1": 20, "chr2": 40}, tile_size=3)
+
+
+def test_tile_genome_rejects_missing_source_chromosome(range_data):
+    with pytest.raises(ValueError, match="No target tiles found"):
+        range_data.tile_genome({"chr1": 20}, tile_size=20)
+
+
+def test_tile_genome_rejects_overlapping_source_bins():
+    var = pd.DataFrame(
+        {
+            "chrom": ["chr1", "chr1"],
+            "start": [0, 5],
+            "end": [6, 10],
+            "name": ["overlap_a", "overlap_b"],
+        },
+        index=["overlap_a", "overlap_b"],
+    )
+    rangedata = RangeData(make_adata(var))
+    with pytest.raises(ValueError, match="Source intervals overlap"):
+        rangedata.tile_genome({"chr1": 10}, tile_size=10)
+
+
+def test_slicing_and_copy_rebuild_ranges(range_data):
+    subset = range_data[:, [0, 1]]
+    copied = range_data.copy()
+    assert isinstance(subset, RangeData)
+    assert isinstance(copied, RangeData)
+    assert len(subset._ranges) == subset.n_vars == 2
+    assert intervals(pd.DataFrame(subset._ranges)) == intervals(
+        cast(pd.DataFrame, subset.var)
+    )
+    assert intervals(pd.DataFrame(copied._ranges)) == intervals(
+        cast(pd.DataFrame, copied.var)
+    )
