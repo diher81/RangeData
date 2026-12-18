@@ -18,6 +18,11 @@ def make_adata(var: pd.DataFrame) -> ad.AnnData:
         {"cell_type": ["A", "B", "A"]},
         index=["cell_1", "cell_2", "cell_3"],
     )
+
+    # X =
+    # cell 1: [0,  1,  2,  3]
+    # cell 2: [4,  5,  6,  7]
+    # cell 3: [8,  9, 10, 11]
     X = np.arange(n_obs * n_vars).reshape(n_obs, n_vars)
 
     result = ad.AnnData(X=X, obs=obs, var=var)
@@ -51,6 +56,13 @@ def to_dense(matrix) -> np.ndarray:
 
 
 def intervals(frame: pd.DataFrame) -> set[tuple[str, int, int]]:
+    """Return the genomic intervals in a DataFrame as coordinate tuples.
+
+    Reads the standardized ``Chromosome``, ``Start``, and ``End`` columns and
+    returns each interval as ``(chromosome, start, end)``. Coordinates are
+    converted to Python integers. Because the result is a set, duplicate
+    intervals are represented only once; other columns and the index are ignored.
+    """
     return {
         (chrom, int(start), int(end))
         for chrom, start, end in frame[["Chromosome", "Start", "End"]].itertuples(
@@ -60,6 +72,13 @@ def intervals(frame: pd.DataFrame) -> set[tuple[str, int, int]]:
 
 
 def tile_columns(rangedata: RangeData) -> dict[tuple[str, int, int], int]:
+    """Map each tile's genomic coordinates to its column position in ``X``.
+
+    Reads tile coordinates from ``rangedata.var`` in row order. The returned
+    position is the corresponding matrix-column position, not the DataFrame
+    index label. Assumes tile coordinates are unique and chromosome labels are
+    strings.
+    """
     columns: dict[tuple[str, int, int], int] = {}
     rows = rangedata.var[["Chromosome", "Start", "End"]].itertuples(index=False)
 
@@ -205,6 +224,7 @@ def test_read_bed_from_small_file(tmp_path: Path, range_data) -> None:
 
 
 def test_tile_genome_sums_X_and_layer_and_updates_var_and_ranges(range_data):
+    """Check tile coordinates, matrix aggregation, layers, and source immutability."""
     original_X = to_dense(range_data.X).copy()
     original_var = cast(pd.DataFrame, range_data.var).copy()
 
@@ -228,10 +248,12 @@ def test_tile_genome_sums_X_and_layer_and_updates_var_and_ranges(range_data):
         ("chr2", 0, 20): np.array([0, 0, 0]),
         ("chr2", 20, 40): np.array([5, 13, 21]),
     }
-    columns = tile_columns(tiled)
-    X_tiled = to_dense(tiled.X)
-    counts_tiled = to_dense(tiled.layers["counts"])
-    for interval, values in expected.items():
+
+    columns = tile_columns(tiled)                       # columns = {('chr1', 0, 20): 0, ('chr2', 0, 20): 1, ('chr2', 20, 40): 2}
+    X_tiled = to_dense(tiled.X)                         # X_tiled = [[1, 0, 5], [9, 0, 13], [17, 0, 21]]
+    counts_tiled = to_dense(tiled.layers["counts"])     # counts_tiled = [[1, 0, 5], [9, 0, 13], [17, 0, 21]]
+
+    for interval, values in expected.items():           # first:     interval: ('chr1', 0, 20)   values: [ 1 9 17]
         np.testing.assert_array_equal(X_tiled[:, columns[interval]], values)
         np.testing.assert_array_equal(counts_tiled[:, columns[interval]], values)
 
@@ -245,6 +267,7 @@ def test_tile_genome_sums_X_and_layer_and_updates_var_and_ranges(range_data):
 
 
 def test_tile_genome_preserves_original_matrix_and_obs(range_data, source_adata):
+    """Verify observation metadata and the stored original matrix survive tiling."""
     tiled = range_data.tile_genome(
         chrom_sizes={"chr1": 20, "chr2": 40},
         tile_size=20,
@@ -262,6 +285,7 @@ def test_tile_genome_preserves_original_matrix_and_obs(range_data, source_adata)
 
 
 def test_tile_genome_supports_sparse_X_and_layers(source_adata):
+    """Check that sparse X and layer matrices remain sparse after aggregation."""
     source_adata.X = sparse.csr_matrix(source_adata.X)
     source_adata.layers["counts"] = sparse.csr_matrix(
         source_adata.layers["counts"]
@@ -277,6 +301,7 @@ def test_tile_genome_supports_sparse_X_and_layers(source_adata):
 
 
 def test_tile_genome_rejects_invalid_tile_sizes(range_data):
+    """Reject zero-width tiles and non-integer widths with the documented errors."""
     with pytest.raises(ValueError, match="greater than zero"):
         range_data.tile_genome({"chr1": 20, "chr2": 40}, tile_size=0)
     with pytest.raises(TypeError, match="must be an integer"):
@@ -287,16 +312,19 @@ def test_tile_genome_rejects_invalid_tile_sizes(range_data):
 
 
 def test_tile_genome_rejects_tiles_smaller_than_source_bins(range_data):
+    """Reject a tiling where a source interval crosses target-tile boundaries."""
     with pytest.raises(ValueError, match="not wholly contained"):
         range_data.tile_genome({"chr1": 20, "chr2": 40}, tile_size=3)
 
 
 def test_tile_genome_rejects_missing_source_chromosome(range_data):
+    """Reject chromosome-size input that omits a chromosome present in the source."""
     with pytest.raises(ValueError, match="No target tiles found"):
         range_data.tile_genome({"chr1": 20}, tile_size=20)
 
 
 def test_tile_genome_rejects_overlapping_source_bins():
+    """Reject overlapping source intervals because the aggregation assumes bins."""
     var = pd.DataFrame(
         {
             "chrom": ["chr1", "chr1"],
@@ -312,6 +340,7 @@ def test_tile_genome_rejects_overlapping_source_bins():
 
 
 def test_slicing_and_copy_rebuild_ranges(range_data):
+    """Ensure slicing and copying preserve RangeData and keep .var aligned with ranges."""
     subset = range_data[:, [0, 1]]
     copied = range_data.copy()
     assert isinstance(subset, RangeData)
