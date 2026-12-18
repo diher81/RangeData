@@ -48,11 +48,7 @@ class RangeData(AnnData):
         self.features: dict[str, pr.PyRanges] = {}
 
 
-    def tile_genome(
-            self,
-            chrom_sizes: Mapping[str, int],
-            tile_size: int,
-    ) -> "RangeData":
+    def tile_genome(self, chrom_sizes: Mapping[str, int], tile_size: int, ) -> "RangeData":
         """Aggregate aligned, non-overlapping bins into fixed-size genome tiles.
 
         Args:
